@@ -25,6 +25,29 @@ class DataLoader:
 
         return data
 
+class DB:
+    """A very small database: a collection (list) of Table objects.
+
+    Attributes:
+        tables (list[Table]): the tables stored in the database.
+    """
+
+    def __init__(self):
+        """Create an empty database."""
+        self.tables = []
+
+    def insert(self, table):
+        """Add a Table to the database."""
+        self.tables.append(table)
+
+    def search(self, table_name):
+        """Return the table whose table_name matches, or None if not found."""
+        for table in self.tables:
+            if table.table_name == table_name:
+                return table
+        return None
+
+
 class Table:
     """A named table: a list of rows, where each row is a dictionary.
 
@@ -70,53 +93,80 @@ class Table:
             values.append(value)
         return function(values)
 
+    def join(self, other_table, common_key):
+        """Inner-join this table with other_table on common_key.
+
+        Every row of this table is combined with the row(s) of other_table
+        that have the same value for common_key. Rows without a match are
+        dropped. The columns of this table come first, followed by the
+        remaining columns of other_table. Neither original table changes.
+        Returns a new Table.
+        """
+        # Index the other table by key value so each lookup is fast.
+        index = {}
+        for row in other_table.table:
+            index.setdefault(row[common_key], []).append(row)
+
+        joined_table = Table(
+            self.table_name + '_' + other_table.table_name + '_joined', [])
+        for row in self.table:
+            for match in index.get(row[common_key], []):
+                merged_row = dict(row)
+                merged_row.update(match)
+                joined_table.table.append(merged_row)
+        return joined_table
+
     def __len__(self):
         """Number of rows in the table."""
         return len(self.table)
 
     def __str__(self):
-        return f"Table '{self.table_name}' with {len(self.table)} rows"
+        return self.table_name + ':' + str(self.table)
 
 
 loader = DataLoader()
 cities = loader.load_csv('Cities.csv')
-my_table1 = Table('cities', cities)
+table1 = Table('cities', cities)
+countries = loader.load_csv('Countries.csv')
+table2 = Table('countries', countries)
 
-# Print the average temperature of all the cities
-my_value = my_table1.aggregate(lambda x: sum(x)/len(x), 'temperature')
-print(my_value)
+my_DB = DB()
+my_DB.insert(table1)
+my_DB.insert(table2)
+
+my_table1 = my_DB.search('cities')
+print("List all cities in Italy:")
+my_table1_filtered = my_table1.filter(lambda x: x['country'] == 'Italy')
+print(my_table1_filtered)
 print()
 
-# Print all cities in Germany
-my_cities = my_table1.filter(lambda x: x['country'] == 'Germany')
-cities_list = [[city['city'], city['country']] for city in my_cities.table]
-print("All the cities in Germany:")
-for city in cities_list:
-    print(city)
+print("Average temperature for all cities in Italy:")
+print(my_table1_filtered.aggregate(lambda x: sum(x)/len(x), 'temperature'))
 print()
 
-# Print all cities in Spain with a temperature above 12°C
-my_cities = my_table1.filter(lambda x: x['country'] == 'Spain' and float(x['temperature']) > 12.0)
-cities_list = [[city['city'], city['country'], city['temperature']] for city in my_cities.table]
-print("All the cities in Spain with temperature above 12°C:")
-for city in cities_list:
-    print(city)
+my_table2 = my_DB.search('countries')
+print("List all non-EU countries:")
+my_table2_filtered = my_table2.filter(lambda x: x['EU'] == 'no')
+print(my_table2_filtered)
 print()
 
-# Count the number of unique countries
-my_countries = my_table1.aggregate(lambda x: len(set(x)), 'country')
-print("The number of unique countries is:")
-print(my_countries)
+print("Number of countries that have coastline:")
+print(my_table2.filter(lambda x: x['coastline'] == 'yes').aggregate(lambda x: len(x), 'coastline'))
 print()
 
-# Print the average temperature for all the cities in Germany
-my_value = my_table1.filter(lambda x: x['country'] == 'Germany').aggregate(lambda x: sum(x)/len(x), 'temperature')
-print("The average temperature of all the cities in Germany:")
-print(my_value)
+my_table3 = my_table1.join(my_table2, 'country')
+print("First 5 entries of the joined table (cities and countries):")
+for item in my_table3.table[:5]:
+    print(item)
 print()
 
-# Print the max temperature for all the cities in Italy
-my_value = my_table1.filter(lambda x: x['country'] == 'Italy').aggregate(lambda x: max(x), 'temperature')
-print("The max temperature of all the cities in Italy:")
-print(my_value)
+print("Cities whose temperatures are below 5.0 in non-EU countries:")
+my_table3_filtered = my_table3.filter(lambda x: x['EU'] == 'no').filter(lambda x: float(x['temperature']) < 5.0)
+print(my_table3_filtered.table)
+print()
+
+print("The min and max temperatures for cities in EU countries that do not have coastlines")
+my_table3_filtered = my_table3.filter(lambda x: x['EU'] == 'yes').filter(lambda x: x['coastline'] == 'no')
+print("Min temp:", my_table3_filtered.aggregate(lambda x: min(x), 'temperature'))
+print("Max temp:", my_table3_filtered.aggregate(lambda x: max(x), 'temperature'))
 print()
