@@ -1,122 +1,122 @@
 import csv, os
+from pathlib import Path
 
-__location__ = os.path.realpath(
-    os.path.join(os.getcwd(), os.path.dirname(__file__)))
+class DataLoader:
+    """Handles loading CSV data files."""
 
-cities = []
-with open(os.path.join(__location__, 'Cities.csv')) as f:
-    rows = csv.DictReader(f)
-    for r in rows:
-        row = dict(r)
-        row['temperature'] = float(row['temperature'])
-        row['latitude'] = float(row['latitude'])
-        row['longitude'] = float(row['longitude'])
-        cities.append(row)
+    def __init__(self, base_path=None):
+        """Initialize the DataLoader with a base path for data files.
+        """
+        if base_path is None:
+            self.base_path = Path(__file__).parent.resolve()
+        else:
+            self.base_path = Path(base_path)
 
+    def load_csv(self, filename):
+        """Load a CSV file and return its contents as a list of dictionaries.
+        """
+        filepath = self.base_path / filename
+        data = []
 
-def filter_items(condition, dict_list):
+        with filepath.open() as f:
+            rows = csv.DictReader(f)
+            for row in rows:
+                data.append(dict(row))
+
+        return data
+
+class Table:
+    """A named table: a list of rows, where each row is a dictionary.
+
+    Attributes:
+        table_name (str): name used to identify the table.
+        table (list[dict]): the rows of the table.
     """
-    Return a new list containing only the dictionaries that satisfy
-    the given condition function.
 
-    Args:
-        condition: A function that takes a dictionary and returns True or False.
-        dict_list: A list of dictionaries.
+    def __init__(self, table_name, table):
+        """Create a table.
 
-    Returns:
-        A list of dictionaries for which condition(item) is True.
+        table_name: the name of the table (e.g. 'cities')
+        table: a list of dictionaries, one dictionary per row
+        """
+        self.table_name = table_name
+        self.table = table
 
-    Examples:
-        >>> students = [
-        ...     {"name": "Alice", "score": 90},
-        ...     {"name": "Bob", "score": 70},
-        ...     {"name": "Charlie", "score": 85}
-        ... ]
-        >>> filter_items(lambda s: s["score"] >= 85, students)
-        [{'name': 'Alice', 'score': 90}, {'name': 'Charlie', 'score': 85}]
+    def filter(self, condition):
+        """Return a new Table containing only the rows for which
+        condition(row) is True. The original table is not changed.
+        """
+        filtered_table = Table(self.table_name + '_filtered', [])
+        for row in self.table:
+            if condition(row):
+                filtered_table.table.append(row)
+        return filtered_table
 
-        >>> filter_items(lambda s: s["name"].startswith("A"), students)
-        [{'name': 'Alice', 'score': 90}]
+    def aggregate(self, function, aggregation_key):
+        """Apply `function` to the list of values in column `aggregation_key`
+        and return the result.
 
-        >>> filter_items(lambda s: s["score"] > 100, students)
-        []
-    """
-    return [item for item in dict_list if condition(item)]
+        Values that look like numbers are converted to float so that
+        numeric functions (sum, max, ...) work; non-numeric values
+        (e.g. country names) are passed through unchanged.
+        """
+        values = []
+        for row in self.table:
+            value = row[aggregation_key]
+            try:
+                value = float(value)
+            except ValueError:
+                pass
+            values.append(value)
+        return function(values)
 
+    def __len__(self):
+        """Number of rows in the table."""
+        return len(self.table)
 
-def aggregate(aggregation_key, aggregation_function, dict_list):
-    """
-    Aggregate values associated with aggregation_key using the
-    provided aggregation function.
-
-    Args:
-        aggregation_key: The dictionary key whose values should be aggregated.
-        aggregation_function: A function such as sum, max, min, etc.
-        dict_list: A list of dictionaries.
-
-    Returns:
-        The aggregated result.
-
-    Examples:
-        >>> students = [
-        ...     {"name": "Alice", "score": 90},
-        ...     {"name": "Bob", "score": 70},
-        ...     {"name": "Charlie", "score": 85}
-        ... ]
-
-        >>> aggregate("score", sum, students)
-        245
-
-        >>> aggregate("score", max, students)
-        90
-
-        >>> aggregate("score", min, students)
-        70
-
-        >>> aggregate(
-        ...     "score",
-        ...     lambda scores: sum(scores) / len(scores),
-        ...     students
-        ... )
-        81.66666666666667
-    """
-    values = [item[aggregation_key] for item in dict_list]
-    return aggregation_function(values)
+    def __str__(self):
+        return f"Table '{self.table_name}' with {len(self.table)} rows"
 
 
-average = lambda values: sum(values) / len(values)
+loader = DataLoader()
+cities = loader.load_csv('Cities.csv')
+my_table1 = Table('cities', cities)
 
 # Print the average temperature of all the cities
-print("The average temperature of all the cities:")
-print(aggregate('temperature', average, cities))
+my_value = my_table1.aggregate(lambda x: sum(x)/len(x), 'temperature')
+print(my_value)
 print()
 
 # Print all cities in Germany
-print("All cities in Germany:")
-germany = filter_items(lambda c: c['country'] == 'Germany', cities)
-for c in germany:
-    print(c['city'])
+my_cities = my_table1.filter(lambda x: x['country'] == 'Germany')
+cities_list = [[city['city'], city['country']] for city in my_cities.table]
+print("All the cities in Germany:")
+for city in cities_list:
+    print(city)
 print()
 
 # Print all cities in Spain with a temperature above 12°C
-print("Cities in Spain with temperature above 12°C:")
-spain_warm = filter_items(
-    lambda c: c['country'] == 'Spain' and c['temperature'] > 12, cities)
-for c in spain_warm:
-    print(c['city'], c['temperature'])
+my_cities = my_table1.filter(lambda x: x['country'] == 'Spain' and float(x['temperature']) > 12.0)
+cities_list = [[city['city'], city['country'], city['temperature']] for city in my_cities.table]
+print("All the cities in Spain with temperature above 12°C:")
+for city in cities_list:
+    print(city)
 print()
 
 # Count the number of unique countries
-print("Number of unique countries:")
-print(aggregate('country', lambda x: len(set(x)), cities))
+my_countries = my_table1.aggregate(lambda x: len(set(x)), 'country')
+print("The number of unique countries is:")
+print(my_countries)
 print()
 
 # Print the average temperature for all the cities in Germany
-print("Average temperature in Germany:")
-print(aggregate('temperature', average, germany))
+my_value = my_table1.filter(lambda x: x['country'] == 'Germany').aggregate(lambda x: sum(x)/len(x), 'temperature')
+print("The average temperature of all the cities in Germany:")
+print(my_value)
 print()
 
 # Print the max temperature for all the cities in Italy
-print("Max temperature in Italy:")
-italy = filter_items(lambda c: c['country'] == 'Italy', cities)
-print(aggregate('temperature', max, italy))
+my_value = my_table1.filter(lambda x: x['country'] == 'Italy').aggregate(lambda x: max(x), 'temperature')
+print("The max temperature of all the cities in Italy:")
+print(my_value)
+print()
