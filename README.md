@@ -72,3 +72,18 @@ Represents one named table and the operations on it.
    - the maximum temperature of cities in Italy
 
    Compare the output with the expected results from the lab to confirm the implementation is correct.
+
+
+
+
+*****  Note for the Grader (not part of the lab work). ***** 
+
+For the OOP Data Processing lab (Commit 3 and Commit 4), I submitted the link after the 16 Nov 2026 deadline. I talked with the teacher, and they said it was fine because this lab continues from Commit 1 and 2, so all commits are in the same repository:
+
+https://github.com/Prowzaz/data-processing-lab
+
+Commit 3 and Commit 4 were pushed on 16 Nov 2026 Before 13:00 PM. Deadline (you can see the dates in the commit history). Please let me know if you need anything else.
+
+Thank you ...
+
+      Jirapat Taetawan
